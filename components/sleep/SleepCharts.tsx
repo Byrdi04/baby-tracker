@@ -5,7 +5,8 @@ import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, Tooltip, 
   ResponsiveContainer, CartesianGrid 
 } from 'recharts';
-import ChartCard from '@/components/ui/ChartCard'; 
+import ChartCard from '@/components/ui/ChartCard';
+import { formatDecimalHours } from '@/lib/sleep-logic'; 
 
 type ChartDataPoint = {
   label: string;
@@ -60,7 +61,7 @@ type TimeRange = '1m' | '3m' | '6m' | '1y' | 'all';
 const CustomBarTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
-    const total = (data.nightHours + data.napHours).toFixed(1);
+    const total = data.nightHours + data.napHours;
     return (
       <div className="bg-white dark:bg-gray-800 p-3 border border-gray-100 dark:border-gray-700 shadow-xl rounded-xl text-xs z-50">
         <p className="font-bold mb-2 text-gray-700 dark:text-gray-200 border-b border-gray-100 dark:border-gray-700 pb-1">{label}</p>
@@ -68,17 +69,17 @@ const CustomBarTooltip = ({ active, payload, label }: any) => {
           <div className="flex items-center gap-2">
              <span className="w-2 h-2 rounded-full bg-gray-900 dark:bg-gray-100" />
              <span className="text-gray-600 dark:text-gray-300">Total:</span>
-             <span className="font-bold text-gray-900 dark:text-white ml-auto">{total}h</span>
+             <span className="font-bold text-gray-900 dark:text-white ml-auto">{formatDecimalHours(total)}</span>
           </div>
           <div className="flex items-center gap-2">
              <span className="w-2 h-2 rounded-full bg-[#c084fc]" />
              <span className="text-gray-500 dark:text-gray-400">Nap:</span>
-             <span className="font-medium text-gray-700 dark:text-gray-300 ml-auto">{data.napHours}h</span>
+             <span className="font-medium text-gray-700 dark:text-gray-300 ml-auto">{formatDecimalHours(data.napHours)}</span>
           </div>
           <div className="flex items-center gap-2">
              <span className="w-2 h-2 rounded-full bg-[#3b82f6]" />
              <span className="text-gray-500 dark:text-gray-400">Night:</span>
-             <span className="font-medium text-gray-700 dark:text-gray-300 ml-auto">{data.nightHours}h</span>
+             <span className="font-medium text-gray-700 dark:text-gray-300 ml-auto">{formatDecimalHours(data.nightHours)}</span>
           </div>
         </div>
       </div>
@@ -355,16 +356,16 @@ export default function SleepCharts({
               <XAxis dataKey="date" tick={{ fontSize: 10 }} />
               <YAxis 
                 tick={{ fontSize: 12 }} 
-                width={38}
+                width={48}
                 domain={nightLengthDomain}
                 tickCount={5}
-                tickFormatter={(val: number) => `${val.toFixed(1)}h`}
+                tickFormatter={(val: number) => formatDecimalHours(val)}
               />
               <Tooltip
                 contentStyle={{ borderRadius: '8px' }}
                 itemStyle={{ fontSize: '12px', padding: 0 }}
                 labelFormatter={(label) => label as string}
-                formatter={(value: any) => [`${Number(value).toFixed(1)}h`, 'Night sleep']}
+                formatter={(value: any) => [formatDecimalHours(Number(value)), 'Night sleep']}
               />
               <Line type="monotone" dataKey="meanNightHours" stroke="#3b82f6" strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
             </LineChart>

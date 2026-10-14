@@ -21,6 +21,13 @@ export const getDurationMinutes = (start: string, end: string | null): number =>
   return Math.floor(diffMs / 60000);
 };
 
+/** Converts decimal hours (e.g. 10.5) to "#h #m" format (e.g. "10h 30m") */
+export const formatDecimalHours = (decimal: number): string => {
+  const hours = Math.floor(decimal);
+  const minutes = Math.round((decimal - hours) * 60);
+  return `${hours}h ${minutes}m`;
+};
+
 export const getDuration = (start: string, end: string | null) => {
   if (!end) return 'Ongoing...';
   const totalMins = getDurationMinutes(start, end);
