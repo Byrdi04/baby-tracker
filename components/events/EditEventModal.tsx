@@ -202,6 +202,8 @@ export default function EditEventModal({ event, isOpen, onClose }: Props) {
     if (editValue) {
       if (event.type === 'WEIGHT') {
         currentData.amount = (parseFloat(editValue) / 1000).toString();
+      } else if (event.type === 'HEIGHT') {
+        currentData.amount = parseFloat(editValue).toFixed(1);
       } else {
         currentData.amount = editValue;
       }
@@ -333,15 +335,15 @@ export default function EditEventModal({ event, isOpen, onClose }: Props) {
           </>
         )}
 
-        {/* VALUE (Weight/Feed) */}
-        {(event.type === 'WEIGHT' || editValue !== '') && (
+        {/* VALUE (Weight/Height/Feed) */}
+        {(event.type === 'WEIGHT' || event.type === 'HEIGHT' || editValue !== '') && (
           <>
             <label className="block text-sm text-gray-500 mb-1">
-              {event.type === 'WEIGHT' ? 'Weight (grams)' : 'Amount (ml)'}
+              {event.type === 'WEIGHT' ? 'Weight (grams)' : event.type === 'HEIGHT' ? 'Height (cm)' : 'Amount (ml)'}
             </label>
             <input
               type="number"
-              step="1"
+              step={event.type === 'HEIGHT' ? 0.1 : 1}
               inputMode="numeric"
               value={editValue}
               onChange={(e) => setEditValue(e.target.value)}

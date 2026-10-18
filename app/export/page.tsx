@@ -41,7 +41,7 @@ export default function ExportPage() {
             Backup Your Database
           </h2>
           <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
-            Click the button below to generate a `.csv` file containing all of your sleep, feed, diaper, and weight logs. 
+            Click the button below to generate a `.csv` file containing all of your sleep, feed, diaper, weight, and height logs. 
           </p>
         </div>
 

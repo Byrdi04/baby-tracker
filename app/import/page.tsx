@@ -131,12 +131,13 @@ export default function ImportPage() {
 
         <h3 className="font-semibold text-gray-700 dark:text-gray-300">Columns:</h3>
         <ul className="list-disc list-inside space-y-2 my-2">
-          <li><strong>type</strong> (Required): The event type. Must be one of: <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">SLEEP</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">FEED</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">DIAPER</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">WEIGHT</code>.</li>
+          <li><strong>type</strong> (Required): The event type. Must be one of: <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">SLEEP</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">FEED</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">DIAPER</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">WEIGHT</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">HEIGHT</code>.</li>
           <li><strong>startTime</strong> (Required): The date/time of the event. Flexible formats like <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">DD/MM/YY</code>, <code className="text-xs bg-gray-200 dark:bg-gray-600 p-1 rounded">YYYY-MM-DD</code>, or full ISO strings are accepted.</li>
           <li><strong>endTime</strong> (Optional): The end time for `SLEEP` events. Same flexible date format.</li>
           <li><strong>value</strong> (Optional): A simple number for specific events.
             <ul className="list-['-_'] list-inside ml-4 mt-1 text-xs">
               <li>For `WEIGHT`: The weight in **grams** (e.g., `5250`).</li>
+              <li>For `HEIGHT`: The height in **cm** (e.g., `74.3`).</li>
               <li>For `FEED`: The volume in **ml** (e.g., `150`).</li>
             </ul>
           </li>
@@ -150,6 +151,7 @@ export default function ImportPage() {
 {`type,startTime,endTime,value,note
 WEIGHT,09/06/25,,"5250",Morning weigh-in
 WEIGHT,01/06/25,,"5150",Morning weigh-in
+HEIGHT,10/06/25,,"74.3",Measured at home
 FEED,2025-06-09T14:30:00Z,,"150",Formula
 SLEEP,2025-06-09T20:00:00Z,2025-06-10T06:30:00Z,,"Started night sleep"
 DIAPER,10-06-25,,,"Wet and poopy"`}

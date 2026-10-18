@@ -54,6 +54,10 @@ function transformRow(row: any): object | null {
         dataObject.amount = (value / 1000).toFixed(2); // grams to kg
         dataObject.unit = 'kg';
         break;
+      case 'HEIGHT':
+        dataObject.amount = value.toFixed(1); // cm with one decimal
+        dataObject.unit = 'cm';
+        break;
       case 'FEED':
         dataObject.amount = String(value); // e.g., 150
         dataObject.unit = 'ml';

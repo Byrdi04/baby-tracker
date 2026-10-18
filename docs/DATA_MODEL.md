@@ -8,7 +8,7 @@ SQLite via `better-sqlite3`, stored at `data/baby-tracker.db`.
 | Column    | Type    | Description |
 |-----------|---------|-------------|
 | `id`      | INTEGER | Primary key, auto-increment |
-| `type`    | TEXT    | Event type: `FEED`, `SLEEP`, `DIAPER`, `WEIGHT`, `MEDICINE`, `NOTE` |
+| `type`    | TEXT    | Event type: `FEED`, `SLEEP`, `DIAPER`, `WEIGHT`, `HEIGHT`, `MEDICINE`, `NOTE` |
 | `startTime` | TEXT | ISO 8601 timestamp (e.g. `2025-08-07T14:30:00.000Z`) |
 | `endTime` | TEXT    | ISO 8601 timestamp or `NULL` (ongoing sleep) |
 | `note`    | TEXT    | Free-text note — also stores tags/overrides (see below) |
@@ -32,6 +32,7 @@ See `lib/settings-consts.ts` for the full list of settings keys and defaults.
 | `SLEEP`    | `{}` (duration computed from `startTime`/`endTime`) |
 | `DIAPER`   | `{ status: "wet" \| "dirty" \| "mixed" }` |
 | `WEIGHT`   | `{ amount: string (in kg), unit: "kg" }` |
+| `HEIGHT`   | `{ amount: string (in cm, one decimal), unit: "cm" }` |
 | `MEDICINE` | `{}` |
 | `NOTE`     | `{}` |
 

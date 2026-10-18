@@ -7,6 +7,11 @@ export interface DiaperData {
   status: 'wet' | 'dirty' | 'mixed';
 }
 
+export interface HeightData {
+  amount: string; // in cm (e.g. "74.3")
+  unit: 'cm';
+}
+
 export interface FeedData {
   method: 'bottle' | 'breast';
   amount?: number; // in ml or oz

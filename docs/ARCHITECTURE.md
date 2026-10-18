@@ -17,7 +17,9 @@ app/                     # Next.js App Router pages + API routes
   sleep/page.tsx         # Sleep log — stats, timeline, charts
   feed/page.tsx          # Feed log — stats, timeline, charts
   diaper/page.tsx        # Diaper log — charts + event list
-  weight/page.tsx        # Weight log — stats, WHO percentile charts
+  growth/page.tsx        # Growth hub — Weight | Height toggle (WHO percentile charts)
+  weight/page.tsx        # Redirects to /growth?metric=weight
+  height/page.tsx        # Redirects to /growth?metric=height
   settings/page.tsx      # User settings
   export/page.tsx        # Data export
   import/page.tsx        # CSV import
@@ -31,7 +33,8 @@ components/
   events/                # Per-type event item components + EditEventModal
   sleep/                 # Sleep-specific charts and stats
   feed/                  # Feed-specific charts and stats
-  weight/                # Weight-specific charts
+  weight/                # Weight/growth charts (shared by WeightView + HeightView)
+  growth/                # Growth hub: GrowthToggle, WeightView, HeightView
   QuickButtons.tsx       # Homepage action buttons
   BottomNav.tsx          # Bottom navigation bar
   FeedTimeline.tsx       # Feed timeline visualization
@@ -44,7 +47,8 @@ lib/
   settings-consts.ts     # Settings key definitions + defaults (pure JS, client-safe)
   sleep-logic.ts         # Sleep processing: stats, charts, timeline, probability
   feed-logic.ts          # Feed processing: stats, charts, timeline
-  growthTables.ts        # WHO growth chart data
+  growthTables.ts        # WHO weight-for-age LMS data + shared percentile builder
+  growthTablesHeight.ts  # WHO length/height-for-age LMS data (0-60 months)
   growthUtils.ts         # WHO LMS z-score percentile calculator
   constants.ts           # DEPRECATED — re-exports from settings.ts
 

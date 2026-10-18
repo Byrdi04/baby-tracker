@@ -5,6 +5,7 @@ import SleepItem from './SleepItem';
 import FeedItem from './FeedItem';
 import DiaperItem from './DiaperItem';
 import WeightItem from './WeightItem';
+import HeightItem from './HeightItem';
 import MedicineItem from './MedicineItem';
 import NoteItem from './NoteItem';
 import EditEventModal from './EditEventModal';
@@ -57,6 +58,9 @@ export default function EventList({
           case 'WEIGHT':
             const prevWeight = events.slice(index + 1).find(e => e.type === 'WEIGHT');
             return <WeightItem key={event.id} {...commonProps} prevEvent={prevWeight} birthDate={birthDate} gender={gender} correctedOffsetMs={correctedOffsetMs} />;
+          case 'HEIGHT':
+            const prevHeight = events.slice(index + 1).find(e => e.type === 'HEIGHT');
+            return <HeightItem key={event.id} {...commonProps} prevEvent={prevHeight} birthDate={birthDate} gender={gender} correctedOffsetMs={correctedOffsetMs} />;
           case 'MEDICINE':
             return <MedicineItem key={event.id} {...commonProps} />;
           case 'NOTE':

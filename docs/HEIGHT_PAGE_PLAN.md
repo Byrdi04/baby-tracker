@@ -1,0 +1,72 @@
+# Height tracking (Growth hub) — plan & decisions
+
+Status: implemented. Documents the agreed design and the WHO data provenance.
+
+## Decisions (grilled with the user)
+
+1. **Navigation**: merge Weight + Height into a single **Growth** bottom tab
+   (`/growth`) with a Weight | Height segmented toggle. BottomNav stays at
+   5 tabs. `/weight` and `/height` redirect into the hub.
+2. **Entry units**: height entered in **cm with one decimal** (e.g. `74.3`).
+3. **WHO data range**: full **0–60 months** (length-for-age 0–24 mo, standing
+   height-for-age 24–60 mo), boys + girls.
+4. **Data placement**: raw WHO `.xlsx` files live at the repo root and are
+   gitignored (`*.xlsx`). The generated `lib/growthTablesHeight.ts` is
+   committed.
+5. **Growth rate stat**: `cm/month` for height (weight keeps `g/day`).
+
+## Data model
+
+- New event type `HEIGHT`, stored like `WEIGHT`:
+  `events.data = { "amount": "74.3", "unit": "cm" }`.
+- No DB migration needed (`events.type` is free text).
+
+## WHO data provenance
+
+- Source files (from the WHO Child Growth Standards *Length/height-for-age*
+  *expanded tables*, percentile form):
+  - `tab_lhfa_boys_p_0_2.xlsx`   (boys, 0–24 mo, recumbent length)
+  - `tab_lhfa_girls_p_0_2.xlsx`  (girls, 0–24 mo, recumbent length)
+  - `tab_lhfa_boys_p_2_5.xlsx`   (boys, 24–60 mo, standing height)
+  - `tab_lhfa_girls_p_2_5.xlsx`  (girls, 24–60 mo, standing height)
+- These tables include the LMS columns (L, M, S) per month, which is what
+  `lib/growthTablesHeight.ts` uses — identical approach to the weight tables.
+- `L = 1` for all length/height rows (normal distribution), so the percentile
+  math reduces to `value = M * (1 + z*S)`.
+- The 24-month anchor is identical in both tables (WHO aligned length and
+  standing height there), so the 0–60 month series is continuous.
+- Regenerate with:
+  `uv run --with openpyxl python3 /tmp/gen_height_tables.py` (script lives in
+  the repo conversation history; re-created on demand).
+
+## Files
+
+New:
+- `lib/growthTablesHeight.ts` — WHO length/height-for-age LMS tables + `toPercentilePointsHeight`
+- `components/growth/WeightView.tsx` — extracted weight page body
+- `components/growth/HeightView.tsx` — height mirror (cm units, cm/mo rate)
+- `components/growth/GrowthToggle.tsx` — Weight | Height segmented control
+- `components/events/HeightItem.tsx` — height event row (cm + percentile + cm/mo)
+- `app/growth/page.tsx` — Growth hub page
+- `app/height/page.tsx` — redirect → `/growth?metric=height`
+
+Modified:
+- `lib/growthTables.ts` — extracted shared `buildPercentilePoints(table, …)` (weight API unchanged)
+- `app/weight/WeightCharts.tsx` — `valueKey` / `unit` / `decimals` props (defaults keep weight behavior)
+- `components/weight/WeightChartSection.tsx` — pass-through of the new props
+- `app/weight/page.tsx` — redirect → `/growth?metric=weight`
+- `components/BottomNav.tsx` — Weight tab → Growth tab
+- `components/QuickButtons.tsx` — Height quick button + cm modal
+- `components/events/EventList.tsx` — HEIGHT case
+- `components/events/EditEventModal.tsx` — HEIGHT edit branch (cm)
+- `app/api/import/route.ts` — HEIGHT import case (cm)
+- `types/events.ts` — `HeightData`
+- docs (`DATA_MODEL.md`, `ARCHITECTURE.md`, `UI_PATTERNS.md`), import/export page copy
+
+## Notes / follow-ups
+
+- Height percentile uses the same `calculateInterpolatedPercentile` from
+  `lib/growthUtils.ts` (unit-agnostic) and honours corrected-age (prematurity)
+  exactly like weight.
+- Above ~5 years the height percentile returns "—" (table ends at 60 months).
+- The 85%-clamp in the percentile display is shared with weight.

@@ -63,6 +63,10 @@ export default function QuickButtons() {
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [noteText, setNoteText] = useState('');
 
+  // Height Modal States
+  const [showHeightModal, setShowHeightModal] = useState(false);
+  const [heightValue, setHeightValue] = useState('');
+
   // NEW: Feed Modal State
   const [showFeedModal, setShowFeedModal] = useState(false);
 
@@ -161,6 +165,20 @@ export default function QuickButtons() {
     handleLog('NOTE', {}, noteText);
     setNoteText('');
     setShowNoteModal(false);
+  };
+
+  const submitHeight = () => {
+    if (!heightValue) return;
+
+    // 1. Parse the input (e.g., "74.3" cm)
+    const val = parseFloat(heightValue);
+    if (isNaN(val)) return;
+
+    // 2. Store in cm (single decimal point)
+    handleLog('HEIGHT', { amount: val.toFixed(1), unit: 'cm' });
+
+    setHeightValue('');
+    setShowHeightModal(false);
   };
 
   // NEW: Submit Feed Function
@@ -290,6 +308,22 @@ export default function QuickButtons() {
           <span className="text-xl">📝</span>
           <span className="font-semibold">Note</span>
         </button>
+
+        {/* Layout of the Height button (full-width row) */}
+        <button
+          onClick={() => setShowHeightModal(true)}
+          className={`
+            /* --- BASE --- */
+            col-span-2 p-6 rounded-xl shadow-md flex flex-col items-center justify-center gap-2 transition-all active:scale-95
+            /* --- LIGHT MODE --- */
+            bg-teal-200 text-teal-900 hover:bg-teal-300
+            /* --- DARK MODE --- */
+            dark:bg-teal-800 dark:text-teal-100 dark:hover:bg-teal-700
+          `}
+        >
+          <span className="text-2xl">📏</span>
+          <span className="font-semibold">Height</span>
+        </button>
       </section>
 
       {/* --- FEED MODAL (NEW) --- */}
@@ -357,6 +391,33 @@ export default function QuickButtons() {
             <div className="flex gap-3">
               <button onClick={() => setShowWeightModal(false)} className="flex-1 py-3 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
               <button onClick={submitWeight} className="flex-1 py-3 bg-cyan-600 text-white font-bold rounded-lg hover:bg-cyan-700">Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* --- HEIGHT MODAL --- */}
+      {showHeightModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-xl w-full max-w-sm">
+            <h3 className="text-lg font-bold mb-4 dark:text-white">Record Height</h3>
+            <div className="flex gap-2 mb-6">
+              <input
+                type="number"
+                step="0.1"
+                placeholder="height in cm"
+                value={heightValue}
+                onChange={(e) => setHeightValue(e.target.value)}
+                className="flex-1 p-3 border border-gray-300 rounded-lg text-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-teal-500 outline-none"
+                autoFocus
+              />
+              <div className="flex items-center justify-center bg-gray-100 dark:bg-gray-700 px-4 rounded-lg font-semibold dark:text-gray-300">
+                cm
+              </div>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setShowHeightModal(false)} className="flex-1 py-3 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
+              <button onClick={submitHeight} className="flex-1 py-3 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700">Save</button>
             </div>
           </div>
         </div>

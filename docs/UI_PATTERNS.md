@@ -23,7 +23,7 @@ Reusable dumb components:
 
 ### Event Items (`components/events/`)
 - `EventItemShell` — Base layout for all event items
-- `SleepItem`, `FeedItem`, `DiaperItem`, `WeightItem`, `MedicineItem`, `NoteItem`
+- `SleepItem`, `FeedItem`, `DiaperItem`, `WeightItem`, `HeightItem`, `MedicineItem`, `NoteItem`
 - `EventList` — Maps events to their respective item components
 - `EditEventModal` — Modal for editing event times, notes, and metadata
 
@@ -58,6 +58,7 @@ Using Recharts. Common chart pattern:
 | Clock time (bedtime, wake, events) | `"HH:MM"` | `decimalToTime()` or `formatTime()` | `"22:30"` |
 | Ongoing duration | `"Sleeping for 2h 15m"` | `getDuration()` in QuickButtons | — |
 | Weight | `"X.XX kg"` | `toFixed(2)` | `"7.44 kg"` |
+| Height | `"XX.X cm"` | `toFixed(1)` | `"74.3 cm"` |
 
 **Important:** When adding new duration displays, always use `#h #m` format — NOT decimal hours (`#.#h`).
 

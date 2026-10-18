@@ -9,6 +9,7 @@ export type TimeRange = '1m' | '3m' | '6m' | '1y' | 'all';
 type CombinedDataPoint = {
   timestamp: number;
   weight?: number;
+  height?: number;
   p2?: number;
   p7?: number;
   p16?: number;
@@ -27,6 +28,12 @@ type Props = {
   title?: string;
   controlledRange?: TimeRange;
   onRangeChange?: (range: TimeRange) => void;
+  /** Data key holding the user's measurement. */
+  valueKey?: 'weight' | 'height';
+  /** Unit suffix for the y-axis and tooltip. */
+  unit?: string;
+  /** Decimal places for the tooltip value. */
+  decimals?: number;
 };
 
 /**
@@ -45,14 +52,14 @@ const PERCENTILE_LINES: { key: string; label: string; z: number; color: string; 
   { key: 'p2',  label: '2%',  z: -2,     color: '#8e0152', dash: '8 4', width: 1 },
 ];
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label, valueKey = 'weight', unit = 'kg', decimals = 2 }: any) => {
   if (active && payload && payload.length) {
     const dateStr = new Date(label).toLocaleDateString('en-GB', {
       weekday: 'short', day: 'numeric', month: 'short', year: 'numeric'
     });
 
     const sortedPayload = [...payload].sort((a: any, b: any) => {
-      if (a.name === 'weight') return -1;
+      if (a.name === valueKey) return -1;
       return 1;
     });
 
@@ -63,7 +70,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
         </p>
         <div className="flex flex-col gap-1">
           {sortedPayload.map((entry: any, index: number) => {
-            const isBaby = entry.name === 'weight';
+            const isBaby = entry.name === valueKey;
             const percentile = entry.payload.percentile;
             const lineDef = PERCENTILE_LINES.find(l => l.key === entry.name);
             const entryLabel = lineDef ? lineDef.label : entry.name;
@@ -78,12 +85,12 @@ const CustomTooltip = ({ active, payload, label }: any) => {
                     />
                   )}
                   <span className={`${isBaby ? 'text-gray-900 dark:text-gray-100' : 'text-gray-500 dark:text-gray-400'}`}>
-                    {isBaby ? 'Weight' : entryLabel}
+                    {isBaby ? (valueKey === 'height' ? 'Height' : 'Weight') : entryLabel}
                   </span>
                 </div>
                 <div className="text-right">
                   <span className={`ml-1.5 text-xs font-sm ${isBaby ? 'text-gray-900 dark:text-gray-100' : 'text-gray-500 dark:text-gray-400'}`}>
-                    {Number(entry.value).toFixed(2)} kg
+                    {Number(entry.value).toFixed(decimals)} {unit}
                   </span>
                   {isBaby && percentile && (
                     <span className="ml-2 text-xs font-normal text-gray-400 dark:text-gray-500">
@@ -105,7 +112,10 @@ export default function WeightCharts({
   chartData,
   title = "Growth Chart",
   controlledRange,
-  onRangeChange
+  onRangeChange,
+  valueKey = 'weight',
+  unit = 'kg',
+  decimals = 2
 }: Props) {
 
   const [internalRange, setInternalRange] = useState<TimeRange>('all');
@@ -168,9 +178,10 @@ export default function WeightCharts({
     let min = Infinity;
     let max = -Infinity;
     filteredData.forEach(pt => {
-      if (pt.weight !== undefined) {
-        min = Math.min(min, pt.weight);
-        max = Math.max(max, pt.weight);
+      const value = pt[valueKey];
+      if (value !== undefined) {
+        min = Math.min(min, value);
+        max = Math.max(max, value);
       }
       if (pt.p2 !== undefined) min = Math.min(min, pt.p2);
       if (pt.p98 !== undefined) max = Math.max(max, pt.p98);
@@ -221,14 +232,14 @@ export default function WeightCharts({
               />
               <YAxis
                 tick={{ fontSize: 12 }}
-                unit=" kg"
+                unit={` ${unit}`}
                 domain={yDomain}
                 ticks={yTicks}
                 allowDataOverflow={true}
                 tickFormatter={(value) => value.toString()}
                 type="number"
               />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip content={<CustomTooltip valueKey={valueKey} unit={unit} decimals={decimals} />} />
 
               {/* Symmetric percentile reference lines — 4 above, 1 middle, 4 below */}
               {PERCENTILE_LINES.map((line) => (
@@ -246,7 +257,7 @@ export default function WeightCharts({
 
               <Line
                 type="monotone"
-                dataKey="weight"
+                dataKey={valueKey}
                 stroke="#3e6283ff"
                 strokeWidth={0}
                 dot={{
