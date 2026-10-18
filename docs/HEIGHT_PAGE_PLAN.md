@@ -71,3 +71,38 @@ Modified:
   exactly like weight.
 - Above ~5 years the height percentile returns "—" (table ends at 60 months).
 - The 85%-clamp in the percentile display is shared with weight.
+
+## Retrospective (2026-10-18)
+
+### What worked
+- The WHO `*_p_0_2` / `*_p_2_5` "percentile" files **also contain the LMS
+  columns** (`L`, `M`, `S`) — so the height tables were generated exactly like
+  the weight tables instead of interpolating percentile curves. Don't let the
+  "p" filename mislead: use the L/M/S columns, not the `P*` columns.
+- `L = 1` for every length/height row, so the math reduces to a plain normal
+  distribution (`value = M * (1 + z*S)`).
+- Extracting the weight page body into `WeightView` and parameterising
+  `WeightCharts`/`WeightChartSection` (`valueKey`, `unit`, `decimals`) meant
+  zero behavioural change to the existing weight feature — verified by the
+  weight view still passing on `/growth`.
+- The percentile math was verified headlessly (no DB writes) by running the TS
+  modules directly with `tsx`; the full page was then smoke-tested with a
+  transient event (`POST` → render → `DELETE`), which left no trace in the
+  user's data.
+
+### Gotchas
+- Raw WHO `.xlsx` files are **not** versioned (`*.xlsx` is gitignored). Only
+  `lib/growthTablesHeight.ts` is committed. To regenerate, re-create the
+  `gen_height_tables.py` conversion script on demand (it reads the 4 xlsx and
+  emits the TS; it lived in `/tmp`).
+- `calculateInterpolatedPercentile` clamps the display to `> 85%` — height
+  inherits this behaviour from weight.
+- A measurement logged at a non-midnight time on the exact birth date
+  interpolates between month 0 and month 1, so a median-sized baby shows
+  ~46–49% rather than exactly 50% (correct WHO behaviour, just worth knowing).
+
+### Open follow-ups
+- [ ] Inline "add entry" on the Growth pages (same open TODO as sleep/feed/diaper).
+- [ ] Persist the last-selected Weight|Height metric on `/growth` (currently
+      defaults to Weight on every visit).
+- [ ] Height beyond 5 years is unsupported (LMS table ends at 60 months).

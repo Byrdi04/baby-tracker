@@ -62,6 +62,15 @@ ctrl+shit+V or cmd+shift+v to see with nice layout
 - [x] Change change over time to cover several measurements
 - [ ] Add possibility to add entry directly on the side
 
+## 📈 Growth (Weight + Height)
+
+- [x] Growth hub with Weight | Height toggle (bottom nav tab)
+- [x] WHO length/height-for-age percentiles (0-60 months, boys + girls)
+- [x] Combined Weight + Height entry modal on the home page
+- [ ] Add possibility to add entry directly on the side
+- [ ] Persist the last-selected Weight|Height metric on /growth
+- [ ] Height beyond 5 years (LMS table currently ends at 60 months)
+
 ## 📊 Other aspects
 
 - [x] Make notes visible
