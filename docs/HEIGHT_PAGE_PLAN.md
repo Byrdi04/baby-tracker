@@ -56,7 +56,8 @@ Modified:
 - `components/weight/WeightChartSection.tsx` — pass-through of the new props
 - `app/weight/page.tsx` — redirect → `/growth?metric=weight`
 - `components/BottomNav.tsx` — Weight tab → Growth tab
-- `components/QuickButtons.tsx` — Height quick button + cm modal
+- `components/QuickButtons.tsx` — single **Growth** quick button opening a combined
+  Weight (grams) + Height (cm) modal; the separate Weight/Height buttons are gone
 - `components/events/EventList.tsx` — HEIGHT case
 - `components/events/EditEventModal.tsx` — HEIGHT edit branch (cm)
 - `app/api/import/route.ts` — HEIGHT import case (cm)

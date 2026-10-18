@@ -55,17 +55,14 @@ export default function QuickButtons() {
   const [sleepStartTime, setSleepStartTime] = useState<string | null>(null);
   const [sleepText, setSleepText] = useState('Wake Baby');
 
-  // Weight Modal States
-  const [showWeightModal, setShowWeightModal] = useState(false);
-  const [weightValue, setWeightValue] = useState('');
+  // Growth Modal States (weight + height in one modal)
+  const [showGrowthModal, setShowGrowthModal] = useState(false);
+  const [growthWeight, setGrowthWeight] = useState('');
+  const [growthHeight, setGrowthHeight] = useState('');
 
   // Note Modal States
   const [showNoteModal, setShowNoteModal] = useState(false);
   const [noteText, setNoteText] = useState('');
-
-  // Height Modal States
-  const [showHeightModal, setShowHeightModal] = useState(false);
-  const [heightValue, setHeightValue] = useState('');
 
   // NEW: Feed Modal State
   const [showFeedModal, setShowFeedModal] = useState(false);
@@ -144,20 +141,26 @@ export default function QuickButtons() {
     }
   };
 
-    const submitWeight = () => {
-    if (!weightValue) return; 
-    
-    // 1. Parse the input (e.g., "7440")
-    const val = parseFloat(weightValue);
+  const submitGrowth = () => {
+    const weightNum = parseFloat(growthWeight);
+    const heightNum = parseFloat(growthHeight);
 
-    // 2. Divide by 1000 ONCE (7440 / 1000 = 7.44)
-    const kgValue = val / 1000;
-    
-    // 3. Send to handleLog (which should just send raw data, no math there)
-    handleLog('WEIGHT', { amount: kgValue.toString(), unit: 'kg' });
-    
-    setWeightValue('');
-    setShowWeightModal(false);
+    const hasWeight = growthWeight.trim() !== '' && !isNaN(weightNum);
+    const hasHeight = growthHeight.trim() !== '' && !isNaN(heightNum);
+    if (!hasWeight && !hasHeight) return;
+
+    if (hasWeight) {
+      // Weight is entered in grams -> store in kg
+      handleLog('WEIGHT', { amount: (weightNum / 1000).toString(), unit: 'kg' });
+    }
+    if (hasHeight) {
+      // Height is entered in cm -> store with one decimal
+      handleLog('HEIGHT', { amount: heightNum.toFixed(1), unit: 'cm' });
+    }
+
+    setGrowthWeight('');
+    setGrowthHeight('');
+    setShowGrowthModal(false);
   };
 
   const submitNote = () => {
@@ -165,20 +168,6 @@ export default function QuickButtons() {
     handleLog('NOTE', {}, noteText);
     setNoteText('');
     setShowNoteModal(false);
-  };
-
-  const submitHeight = () => {
-    if (!heightValue) return;
-
-    // 1. Parse the input (e.g., "74.3" cm)
-    const val = parseFloat(heightValue);
-    if (isNaN(val)) return;
-
-    // 2. Store in cm (single decimal point)
-    handleLog('HEIGHT', { amount: val.toFixed(1), unit: 'cm' });
-
-    setHeightValue('');
-    setShowHeightModal(false);
   };
 
   // NEW: Submit Feed Function
@@ -273,9 +262,9 @@ export default function QuickButtons() {
           <span className="font-semibold">{medicineGiven ? 'Vitamins given' : 'Give vitamins'}</span>
         </button>
 
-        {/* Layout of the Weight button */}
+        {/* Layout of the Growth button (weight + height) */}
         <button 
-          onClick={() => setShowWeightModal(true)}
+          onClick={() => setShowGrowthModal(true)}
           className={`
             /* --- BASE --- */
             p-6 rounded-xl shadow-md flex flex-col items-center justify-center gap-2 transition-all active:scale-95
@@ -287,8 +276,8 @@ export default function QuickButtons() {
             dark:bg-green-900 dark:text-green-100 dark:hover:bg-green-950
           `}
         >
-          <span className="text-2xl">⚖️</span>
-          <span className="font-semibold">Weight</span>
+          <span className="text-2xl">📈</span>
+          <span className="font-semibold">Growth</span>
         </button>
 
         {/* Layout of the Note button */}
@@ -307,22 +296,6 @@ export default function QuickButtons() {
         >
           <span className="text-xl">📝</span>
           <span className="font-semibold">Note</span>
-        </button>
-
-        {/* Layout of the Height button (full-width row) */}
-        <button
-          onClick={() => setShowHeightModal(true)}
-          className={`
-            /* --- BASE --- */
-            col-span-2 p-6 rounded-xl shadow-md flex flex-col items-center justify-center gap-2 transition-all active:scale-95
-            /* --- LIGHT MODE --- */
-            bg-teal-200 text-teal-900 hover:bg-teal-300
-            /* --- DARK MODE --- */
-            dark:bg-teal-800 dark:text-teal-100 dark:hover:bg-teal-700
-          `}
-        >
-          <span className="text-2xl">📏</span>
-          <span className="font-semibold">Height</span>
         </button>
       </section>
 
@@ -368,56 +341,45 @@ export default function QuickButtons() {
         </div>
       )}
 
-            {/* --- WEIGHT MODAL --- */}
-      {showWeightModal && (
+      {/* --- GROWTH MODAL (Weight + Height) --- */}
+      {showGrowthModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-xl w-full max-w-sm">
-            <h3 className="text-lg font-bold mb-4 dark:text-white">Record Weight</h3>
-            <div className="flex gap-2 mb-6">
-              <input 
-                type="number" 
-                step="1"              // 👈 Changed from 0.01 to 1 (Integers only)
-                placeholder="weight in gram"    // 👈 Example in grams
-                value={weightValue}
-                onChange={(e) => setWeightValue(e.target.value)}
-                className="flex-1 p-3 border border-gray-300 rounded-lg text-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-cyan-500 outline-none"
-                autoFocus
+            <h3 className="text-lg font-bold mb-4 dark:text-white">Record Growth</h3>
+
+            <label className="block text-sm text-gray-500 mb-1">Weight (grams)</label>
+            <div className="flex gap-2 mb-4">
+              <input
+                type="number"
+                step="1"
+                placeholder="e.g. 7440"
+                value={growthWeight}
+                onChange={(e) => setGrowthWeight(e.target.value)}
+                className="flex-1 p-3 border border-gray-300 rounded-lg text-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
               />
-              {/* 👇 Changed label from kg to g */}
               <div className="flex items-center justify-center bg-gray-100 dark:bg-gray-700 px-4 rounded-lg font-semibold dark:text-gray-300">
                 g
               </div>
             </div>
-            <div className="flex gap-3">
-              <button onClick={() => setShowWeightModal(false)} className="flex-1 py-3 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
-              <button onClick={submitWeight} className="flex-1 py-3 bg-cyan-600 text-white font-bold rounded-lg hover:bg-cyan-700">Save</button>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* --- HEIGHT MODAL --- */}
-      {showHeightModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-2xl shadow-xl w-full max-w-sm">
-            <h3 className="text-lg font-bold mb-4 dark:text-white">Record Height</h3>
+            <label className="block text-sm text-gray-500 mb-1">Height (cm)</label>
             <div className="flex gap-2 mb-6">
               <input
                 type="number"
                 step="0.1"
-                placeholder="height in cm"
-                value={heightValue}
-                onChange={(e) => setHeightValue(e.target.value)}
-                className="flex-1 p-3 border border-gray-300 rounded-lg text-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-teal-500 outline-none"
-                autoFocus
+                placeholder="e.g. 74.3"
+                value={growthHeight}
+                onChange={(e) => setGrowthHeight(e.target.value)}
+                className="flex-1 p-3 border border-gray-300 rounded-lg text-lg dark:bg-gray-700 dark:border-gray-600 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
               />
               <div className="flex items-center justify-center bg-gray-100 dark:bg-gray-700 px-4 rounded-lg font-semibold dark:text-gray-300">
                 cm
               </div>
             </div>
+
             <div className="flex gap-3">
-              <button onClick={() => setShowHeightModal(false)} className="flex-1 py-3 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
-              <button onClick={submitHeight} className="flex-1 py-3 bg-teal-600 text-white font-bold rounded-lg hover:bg-teal-700">Save</button>
+              <button onClick={() => setShowGrowthModal(false)} className="flex-1 py-3 text-gray-600 dark:text-gray-300 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg">Cancel</button>
+              <button onClick={submitGrowth} className="flex-1 py-3 bg-indigo-600 text-white font-bold rounded-lg hover:bg-indigo-700">Save</button>
             </div>
           </div>
         </div>
