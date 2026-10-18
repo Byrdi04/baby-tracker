@@ -130,15 +130,14 @@ export function monthToDate(month: number, birthDate: string): string {
     .split('T')[0];
 }
 
-/** Build a GrowthPointDate array from the LMS table, deriving percentile reference lines.
+/** Build a GrowthPointDate array from an LMS table, deriving percentile reference lines.
  * When `shiftMs` is provided, adds it to each month-derived timestamp
  * (used for corrected-age charts). */
-export function toPercentilePoints(
-  gender: 'male' | 'female',
+export function buildPercentilePoints(
+  table: LmsPoint[],
   birthDate: string,
   shiftMs = 0
 ): GrowthPointDate[] {
-  const table = getLmsTable(gender);
   const percentileKeys = Object.keys(PERCENTILE_Z) as (keyof typeof PERCENTILE_Z)[];
   return table.map(point => {
     const birth = new Date(birthDate + 'T00:00:00');
@@ -163,4 +162,13 @@ export function toPercentilePoints(
       p98: percentiles.p98,
     };
   });
+}
+
+/** Weight-for-age percentile points (kept for the existing weight feature). */
+export function toPercentilePoints(
+  gender: 'male' | 'female',
+  birthDate: string,
+  shiftMs = 0
+): GrowthPointDate[] {
+  return buildPercentilePoints(getLmsTable(gender), birthDate, shiftMs);
 }
