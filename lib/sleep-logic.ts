@@ -152,24 +152,23 @@ export function calculateNightWakeups(
 
 // ================= MAIN PROCESSING LOGIC =================
 
-export function processSleepStats(sleepEvents: any[], rollingPeriodDays: number = 14) {
+export function classifyNightEvents(
+  sleepEvents: any[],
+  hourOfDay: (d: Date) => number = (d) => d.getHours() + d.getMinutes() / 60
+): Set<number> {
   const completedSleeps = sleepEvents.filter((e: any) => e.endTime);
-  
-  const sortedSleeps = [...completedSleeps].sort((a, b) => 
+  const sortedSleeps = [...completedSleeps].sort((a, b) =>
     new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
   );
 
-  const nightEventIds = new Set<number>(); 
+  const nightEventIds = new Set<number>();
 
   // =========================================================
   // 1. ROBUST NIGHT DETECTION (Anchor & Stitch)
   // =========================================================
   sortedSleeps.forEach(event => {
-    const start = new Date(event.startTime);
-    const end = new Date(event.endTime);
-    
-    const startDec = start.getHours() + (start.getMinutes() / 60);
-    const endDec = end.getHours() + (end.getMinutes() / 60);
+    const startDec = hourOfDay(new Date(event.startTime));
+    const endDec = hourOfDay(new Date(event.endTime));
 
     let isAnchor = false;
 
@@ -196,7 +195,7 @@ export function processSleepStats(sleepEvents: any[], rollingPeriodDays: number 
         if (!nightEventIds.has(prev.id)) {
           const prevEnd = new Date(prev.endTime).getTime();
           const gapMins = (currStart - prevEnd) / 60000;
-          const prevStartH = new Date(prev.startTime).getHours();
+          const prevStartH = hourOfDay(new Date(prev.startTime));
           if (gapMins < 60 && (prevStartH >= 17 || prevStartH < 4)) {
             nightEventIds.add(prev.id);
           }
@@ -209,8 +208,8 @@ export function processSleepStats(sleepEvents: any[], rollingPeriodDays: number 
         if (!nightEventIds.has(next.id)) {
           const nextStart = new Date(next.startTime).getTime();
           const gapMins = (nextStart - currEnd) / 60000;
-          const nextStartH = new Date(next.startTime).getHours();
-          if (gapMins < 70) { 
+          const nextStartH = hourOfDay(new Date(next.startTime));
+          if (gapMins < 70) {
             const isEarlyMorning = nextStartH < 6;
             const isFalseWakeup = gapMins < 20 && nextStartH < 7;
             if (isEarlyMorning || isFalseWakeup) nightEventIds.add(next.id);
@@ -232,14 +231,23 @@ export function processSleepStats(sleepEvents: any[], rollingPeriodDays: number 
     const isNapTagged = new RegExp('(?:^|\\n\\n)NAP$', 'm').test(note);
 
     if (isNightTagged && !isNapTagged) {
-      // Explicitly tagged as night sleep
       nightEventIds.add(event.id);
     } else if (isNapTagged && !isNightTagged) {
-      // Explicitly tagged as nap
       nightEventIds.delete(event.id);
     }
-    // If both tags present or neither, keep automatic detection
   });
+
+  return nightEventIds;
+}
+
+export function processSleepStats(sleepEvents: any[], rollingPeriodDays: number = 14) {
+  const completedSleeps = sleepEvents.filter((e: any) => e.endTime);
+  
+  const sortedSleeps = [...completedSleeps].sort((a, b) => 
+    new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+
+  const nightEventIds = classifyNightEvents(sleepEvents);
 
   // 👇 NEW: Define the 14-day cutoff point for the Stat Cards
   const nowMs = Date.now();
