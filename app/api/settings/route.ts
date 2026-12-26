@@ -31,6 +31,7 @@ export async function POST(request: Request) {
       'feedDisplayLimit',
       'historyChunkDays',
       'timezone',
+      'targetWakeTime',
       'vitaminReminderTime',
       'prematurityActive',
       'gestationalWeeks',

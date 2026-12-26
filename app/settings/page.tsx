@@ -13,6 +13,7 @@ type SettingsKey =
   | "feedDisplayLimit"
   | "historyChunkDays"
   | "timezone"
+  | "targetWakeTime"
   | "vitaminReminderTime"
   | "prematurityActive"
   | "gestationalWeeks";
@@ -27,6 +28,7 @@ const ALL_KEYS: SettingsKey[] = [
   "feedDisplayLimit",
   "historyChunkDays",
   "timezone",
+  "targetWakeTime",
   "vitaminReminderTime",
   "prematurityActive",
   "gestationalWeeks",
@@ -42,6 +44,7 @@ const DEFAULTS: Record<SettingsKey, string> = {
   feedDisplayLimit: "100",
   historyChunkDays: "14",
   timezone: "Europe/Copenhagen",
+  targetWakeTime: "",
   vitaminReminderTime: "",
   prematurityActive: "false",
   gestationalWeeks: "",
@@ -54,7 +57,7 @@ const SECTION_ORDER: { title: string; keys: SettingsKey[] }[] = [
   },
   {
     title: "Daily Schedule",
-    keys: ["dayStartHour", "vitaminResetHour", "vitaminReminderTime"],
+    keys: ["dayStartHour", "targetWakeTime", "vitaminResetHour", "vitaminReminderTime"],
   },
   {
     title: "Display",
@@ -76,6 +79,7 @@ const LABELS: Record<SettingsKey, string> = {
   feedDisplayLimit: "Feed page events limit",
   historyChunkDays: "History pagination (days)",
   timezone: "Timezone",
+  targetWakeTime: "Target wake-up time (HH:MM, optional)",
   vitaminReminderTime: "Vitamin reminder (HH:MM)",
   prematurityActive: "Prematurity",
   gestationalWeeks: "Gestational age at birth",

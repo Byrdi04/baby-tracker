@@ -98,6 +98,10 @@ export function getHistoryChunkDays(): number {
 }
 
 /** Get timezone string. */
+export function getTargetWakeTime(): string {
+  return get('targetWakeTime');
+}
+
 export function getTimezone(): string {
   return get('timezone') || DEFAULTS.timezone;
 }
