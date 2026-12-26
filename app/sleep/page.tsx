@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic';
 
+import Link from 'next/link';
 import db from '@/lib/db';
 import SleepCharts from '@/components/sleep/SleepCharts';
 import SleepTimeline from '@/components/SleepTimeline'; 
@@ -50,8 +51,14 @@ export default function SleepPage() {
   return (
     <main className="min-h-screen p-4 max-w-md mx-auto">
       
-      <header className="mb-4">
+      <header className="mb-4 flex items-center justify-between">
         <h1 className="text-2xl font-bold dark:text-gray-300">😴 Sleep Log</h1>
+        <Link
+          href="/sleep/analyze"
+          className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline"
+        >
+          🔍 Analyze sleep
+        </Link>
       </header>
 
       {/* New Stats Component */}
