@@ -3,8 +3,8 @@ export const dynamic = 'force-dynamic';
 import Link from 'next/link';
 import db from '@/lib/db';
 import SleepAnalysis from '@/components/sleep/SleepAnalysis';
-import { getTimezone, getBabyBirthday } from '@/lib/settings';
-import { buildNightRows } from '@/lib/sleep-analysis';
+import { getBabyBirthday, getDayStartHour, getTargetWakeTime, getTimezone } from '@/lib/settings';
+import { buildNightRows, resolveTargetWakeTime } from '@/lib/sleep-analysis';
 
 export default function SleepAnalyzePage() {
   const sleepEvents = db
@@ -13,7 +13,10 @@ export default function SleepAnalyzePage() {
 
   const timezone = getTimezone() || 'Europe/Copenhagen';
   const birthday = getBabyBirthday();
-  const rows = buildNightRows(sleepEvents, timezone, birthday);
+  const dayStartHour = getDayStartHour();
+  const targetSetting = getTargetWakeTime();
+  const targetWakeTime = resolveTargetWakeTime(targetSetting, dayStartHour);
+  const rows = buildNightRows(sleepEvents, timezone, birthday, targetWakeTime);
 
   return (
     <main className="min-h-screen p-4 max-w-md mx-auto">
@@ -24,7 +27,12 @@ export default function SleepAnalyzePage() {
         </Link>
       </header>
 
-      <SleepAnalysis rows={rows} />
+      <SleepAnalysis
+        rows={rows}
+        targetWakeTime={targetWakeTime}
+        targetSetting={targetSetting}
+        dayStartHour={dayStartHour}
+      />
     </main>
   );
 }

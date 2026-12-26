@@ -3,12 +3,13 @@
 import { useMemo, useState } from 'react';
 import {
   BarChart, Bar, LineChart, Line, ScatterChart, Scatter,
-  XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ZAxis, Cell,
+  XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ZAxis, Cell, ReferenceLine,
 } from 'recharts';
 import ChartCard from '@/components/ui/ChartCard';
 import StatCard from '@/components/ui/StatCard';
 import {
-  analyzeAll, formatBedtime, formatClock, formatMin,
+  analyzeAll, formatBedtime, formatClock, formatMin, parseHHMM,
+  HARD_CAP_AWAKE_MIN, HARD_CAP_SCORE, LONG_AWAKE_MIN, TARGET_TOLERANCE_MIN,
   type NightRow, type Finding, type Confidence, type Predictor,
 } from '@/lib/sleep-analysis';
 
@@ -28,6 +29,20 @@ function cutoffDate(range: RangeKey, latestDate: string): string | null {
   const dt = new Date(Date.UTC(y, m - 1, d));
   dt.setUTCMonth(dt.getUTCMonth() - (range === '3m' ? 3 : 6));
   return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, '0')}-${String(dt.getUTCDate()).padStart(2, '0')}`;
+}
+
+function signedMinutesDiff(actual: number, target: number): number {
+  let diff = (actual - target) * 60;
+  if (diff > 720) diff -= 1440;
+  if (diff < -720) diff += 1440;
+  return Math.round(diff * 10) / 10;
+}
+
+function formatDeviation(v: number | null): string {
+  if (v == null) return '—';
+  const m = Math.round(Math.abs(v));
+  if (m < 1) return 'on target';
+  return `${m}m ${v < 0 ? 'early' : 'late'}`;
 }
 
 const CONFIDENCE_STYLES: Record<Confidence, { label: string; className: string }> = {
@@ -61,8 +76,33 @@ const btnClass = (active: boolean) =>
       : 'bg-white dark:bg-slate-600 text-gray-700 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'
   }`;
 
-export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
+type Props = {
+  rows: NightRow[];
+  targetWakeTime: number;
+  targetSetting: string;
+  dayStartHour: number;
+};
+
+export default function SleepAnalysis({ rows: baseRows, targetWakeTime, targetSetting, dayStartHour }: Props) {
   const [range, setRange] = useState<RangeKey>('aug');
+  const [targetEnabled, setTargetEnabled] = useState(true);
+  const [targetDraft, setTargetDraft] = useState(formatClock(targetWakeTime));
+  const [savedTarget, setSavedTarget] = useState(formatClock(targetWakeTime));
+  const [targetNote, setTargetNote] = useState<string | null>(null);
+
+  const parsedTarget = parseHHMM(targetDraft);
+  const effectiveTarget = targetEnabled ? parsedTarget ?? targetWakeTime : null;
+
+  // Recompute wake deviation against the currently selected target.
+  const allRows = useMemo(
+    () =>
+      baseRows.map((r) => ({
+        ...r,
+        wakeDevMin: effectiveTarget == null ? null : signedMinutesDiff(r.wakeTime, effectiveTarget),
+      })),
+    [baseRows, effectiveTarget]
+  );
+
   const latestDate = allRows.length ? allRows[allRows.length - 1].date : new Date().toISOString().slice(0, 10);
   const cutoff = cutoffDate(range, latestDate);
   const rows = useMemo(
@@ -70,7 +110,28 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
     [allRows, cutoff]
   );
   const analysis = useMemo(() => analyzeAll(rows), [rows]);
-  const { summary, findings, monthly, regression } = analysis;
+  const { summary, findings, monthly, regression, target } = analysis;
+
+  const saveTarget = async () => {
+    if (!parsedTarget) {
+      setTargetNote('Use HH:MM, e.g. 06:00');
+      return;
+    }
+    const value = formatClock(parsedTarget);
+    if (value === savedTarget) return;
+    try {
+      const res = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: 'targetWakeTime', value }),
+      });
+      if (!res.ok) throw new Error();
+      setSavedTarget(value);
+      setTargetNote('Saved');
+    } catch {
+      setTargetNote('Could not save');
+    }
+  };
 
   const sortedFindings = useMemo(
     () =>
@@ -97,6 +158,40 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
         {summary.n} nights · {cutoff ? `${cutoff} → ${latestDate}` : 'all data'}
       </p>
 
+      <section className="bg-slate-100 dark:bg-slate-800 rounded-xl p-3">
+        <div className="flex items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-sm font-semibold text-gray-900 dark:text-gray-100">
+            <input
+              type="checkbox"
+              checked={targetEnabled}
+              onChange={(e) => setTargetEnabled(e.target.checked)}
+            />
+            🎯 Target wake-up
+          </label>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="time"
+              value={targetDraft}
+              disabled={!targetEnabled}
+              onChange={(e) => { setTargetDraft(e.target.value); setTargetNote(null); }}
+              onBlur={saveTarget}
+              className="text-sm px-2 py-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-slate-700 text-gray-900 dark:text-gray-100 disabled:opacity-50"
+            />
+          </div>
+        </div>
+        <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+          {targetEnabled && parsedTarget
+            ? `Goal: wake within ±${TARGET_TOLERANCE_MIN} min of ${formatClock(parsedTarget)} (${formatClock(parsedTarget - TARGET_TOLERANCE_MIN / 60)}–${formatClock(parsedTarget + TARGET_TOLERANCE_MIN / 60)}). How far the wake-up lands from the target is shown per night and as a predictor below.`
+            : `Target disabled. Off by default it follows the day-start hour (${String(dayStartHour).padStart(2, '0')}:00).`}
+          {targetNote ? ` · ${targetNote}` : ''}
+        </p>
+        {targetSetting === '' && (
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-1">
+            Currently following the day-start hour setting; typing a time here pins an explicit target (also editable in Settings).
+          </p>
+        )}
+      </section>
+
       <section className="grid grid-cols-2 gap-2">
         <StatCard label="Median night score" value={summary.medianScore.toFixed(1)} icon="⭐" color="indigo" />
         <StatCard label="Median night sleep" value={formatMin(summary.medianNightSleepMin)} icon="🌙" color="blue" />
@@ -104,9 +199,35 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
         <StatCard label="Median wake-ups" value={`${summary.medianWakes}`} icon="🔔" color="orange" />
         <StatCard label="Median time in bed" value={formatMin(summary.medianTimeInBedMin)} icon="🛏️" color="purple" />
         <StatCard label="Median sleep efficiency" value={`${Math.round(summary.medianEfficiency * 100)}%`} icon="📊" color="emerald" />
-        <StatCard label="Longest stretch (median)" value={formatMin(summary.medianLongestStretchMin)} icon="➡️" color="cyan" />
+        <StatCard label="Longest awake block (median)" value={formatMin(summary.medianMaxGapMin)} icon="⏳" color="cyan" />
         <StatCard label="Median bedtime → wake" value={`${formatBedtime(summary.medianBedtime)} → ${formatClock(summary.medianWakeTime)}`} icon="🕐" color="gray" />
       </section>
+
+      {targetEnabled && summary.wakeOnTargetPct != null && (
+        <section className="bg-slate-100 dark:bg-slate-800 rounded-xl p-3">
+          <p className="text-sm font-semibold text-gray-900 dark:text-gray-100 mb-2">
+            🎯 Hitting {effectiveTarget != null ? formatClock(effectiveTarget) : ''} — last {summary.n} nights
+          </p>
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div>
+              <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{summary.wakeOnTargetPct}%</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">on target (±{TARGET_TOLERANCE_MIN}m)</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-amber-700 dark:text-amber-300">{summary.wakeEarlyPct}%</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">too early</p>
+            </div>
+            <div>
+              <p className="text-2xl font-bold text-blue-700 dark:text-blue-300">{summary.wakeLatePct}%</p>
+              <p className="text-[11px] text-gray-500 dark:text-gray-400">too late</p>
+            </div>
+          </div>
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-2">
+            {summary.longAwakeNights} of {summary.n} nights had a single awake block of {LONG_AWAKE_MIN}m+
+            ({summary.veryLongAwakeNights} had one of {HARD_CAP_AWAKE_MIN}m+, which caps the score at 8.0).
+          </p>
+        </section>
+      )}
 
       <section>
         <h2 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">What the data suggests</h2>
@@ -134,6 +255,16 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
           <strong> Weak</strong> = |ρ| ≥ 0.15 and p &lt; 0.05; otherwise <strong>noise</strong>. These are associations, not proof of cause.
         </p>
       </section>
+
+      {targetEnabled && target.byBedtime.length > 0 && (
+        <ChartCard title="Planning toward the wake-up target">
+          <p className="text-[11px] text-gray-500 dark:text-gray-400 mb-2 -mt-2">
+            Which bedtime / time-in-bed windows put the morning wake-up closest to target? Use these to plan the evening.
+          </p>
+          <TargetTable title="By bedtime" rows={target.byBedtime} />
+          <TargetTable title="By time in bed" rows={target.byTimeInBed} />
+        </ChartCard>
+      )}
 
       <ChartCard title="Monthly trend (night score &amp; night sleep)">
         <div className="h-56">
@@ -205,7 +336,8 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
                 <th className="py-1 pr-1 font-medium">Sleep</th>
                 <th className="py-1 pr-1 font-medium">Awake</th>
                 <th className="py-1 pr-1 font-medium">Wakes</th>
-                <th className="py-1 pr-1 font-medium">Longest</th>
+                <th className="py-1 pr-1 font-medium">Longest awake</th>
+                {targetEnabled && <th className="py-1 pr-1 font-medium">vs target</th>}
                 <th className="py-1 font-medium">Score</th>
               </tr>
             </thead>
@@ -219,7 +351,12 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
                   <td className="py-1 pr-1 whitespace-nowrap">{formatMin(r.sleepMin)}</td>
                   <td className="py-1 pr-1 whitespace-nowrap">{formatMin(r.awakeMin)}</td>
                   <td className="py-1 pr-1">{r.wakes}</td>
-                  <td className="py-1 pr-1 whitespace-nowrap">{formatMin(r.longestMin)}</td>
+                  <td className="py-1 pr-1 whitespace-nowrap">
+                    {formatMin(r.maxGapMin)}
+                    {r.maxGapMin >= HARD_CAP_AWAKE_MIN && <span title="1h+ awake block — score capped"> 🚩</span>}
+                    {r.maxGapMin >= LONG_AWAKE_MIN && r.maxGapMin < HARD_CAP_AWAKE_MIN && <span title="45m+ awake block"> ⚠️</span>}
+                  </td>
+                  {targetEnabled && <td className="py-1 pr-1 whitespace-nowrap">{formatDeviation(r.wakeDevMin)}</td>}
                   <td className="py-1 font-semibold tabular-nums">{r.score.toFixed(1)}</td>
                 </tr>
               ))}
@@ -233,11 +370,19 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
         <p>
           <strong>Night</strong> = night-classified sleep from first onset (after 17:00) to final morning wake (by noon), using the
           same rules as the Sleep page. Manual <code>NIGHT</code>/<code>NAP</code> note tags take precedence.
-          <strong> Awake</strong> = all gaps between sleep segments inside that window (a night with a gap over 2h is flagged).
+          <strong> Awake</strong> = all gaps between sleep segments inside that window. “Longest awake” is the largest single gap.
         </p>
         <p>
-          <strong>Night score</strong> = night sleep (h) − 0.5 × awake (h) − 0.25 × (wake-ups − 1). This rewards long sleep
-          and penalises one long wake more than several short ones, e.g. 3 × 20 min awake scores −0.25 and 1 × 90 min −0.75.
+          <strong>Night score</strong> = night sleep (h) − awake penalty − 0.25 × (wake-ups − 1). The penalty is per gap:
+          0.5 × the first 30 min plus 1.5 × every minute beyond 30 min. So 3 × 20 min awake costs 1.00, one 45 min gap
+          costs 0.63, one 60 min gap 1.00, one 90 min gap 1.75. <strong>Hard cap:</strong> any night with a single awake block of
+          {HARD_CAP_AWAKE_MIN} min or more scores at most {HARD_CAP_SCORE}. Nights with a 45 min+ block are flagged ⚠️, and 1h+ 🚩.
+        </p>
+        <p>
+          <strong>Target wake-up</strong> is on by default and follows the “Target wake-up time” setting (falling back to the
+          day-start hour, currently {String(dayStartHour).padStart(2, '0')}:00). “On target” = woke within ±{TARGET_TOLERANCE_MIN} min
+          of the target; the predictor “Wake-up vs target” and the planning tables show how bedtimes and time in bed relate to
+          hitting it.
         </p>
         <p>
           <strong>Daycare days:</strong> weekday sleep 09:00–14:15 is not logged, so nap-based predictors (wake window, last
@@ -254,12 +399,47 @@ export default function SleepAnalysis({ rows: allRows }: { rows: NightRow[] }) {
   );
 }
 
+function TargetTable({ title, rows }: { title: string; rows: { label: string; n: number; onTargetPct: number; earlyPct: number; latePct: number; medianWakeMin: number }[] }) {
+  return (
+    <div className="mb-3">
+      <p className="text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1">{title}</p>
+      <div className="overflow-x-auto -mx-1">
+        <table className="w-full text-[11px] text-gray-700 dark:text-gray-300">
+          <thead>
+            <tr className="text-left text-gray-500 dark:text-gray-400">
+              <th className="py-0.5 pr-2 font-medium">Group</th>
+              <th className="py-0.5 pr-2 font-medium">n</th>
+              <th className="py-0.5 pr-2 font-medium">On target</th>
+              <th className="py-0.5 pr-2 font-medium">Early</th>
+              <th className="py-0.5 pr-2 font-medium">Late</th>
+              <th className="py-0.5 font-medium">Median wake</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((b) => (
+              <tr key={b.label} className="border-t border-gray-200 dark:border-gray-700">
+                <td className="py-0.5 pr-2">{b.label}</td>
+                <td className="py-0.5 pr-2">{b.n}</td>
+                <td className="py-0.5 pr-2 font-semibold tabular-nums">{b.onTargetPct}%</td>
+                <td className="py-0.5 pr-2 tabular-nums">{b.earlyPct}%</td>
+                <td className="py-0.5 pr-2 tabular-nums">{b.latePct}%</td>
+                <td className="py-0.5 whitespace-nowrap">{formatClock(b.medianWakeMin)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 function NightMiniList({ rows }: { rows: NightRow[] }) {
   return (
     <div className="space-y-1">
       {rows.map((r) => (
         <div key={r.date} className="text-[11px] text-gray-700 dark:text-gray-300 leading-tight">
           <span className="font-semibold">{r.date.slice(5)}</span> · score {r.score.toFixed(1)}
+          {r.maxGapMin >= HARD_CAP_AWAKE_MIN ? ' 🚩' : r.maxGapMin >= LONG_AWAKE_MIN ? ' ⚠️' : ''}
           <br />
           <span className="text-gray-500 dark:text-gray-400">
             {formatMin(r.sleepMin)} sleep, {r.wakes} wakes ({formatMin(r.awakeMin)} awake)
@@ -273,6 +453,7 @@ function NightMiniList({ rows }: { rows: NightRow[] }) {
 function PredictorSection({ finding }: { finding: Finding }) {
   const p = finding.predictor;
   const isBinary = p.mode === 'binary';
+  const isSigned = p.mode === 'signed';
 
   const barData = finding.bins.map((b) => ({
     label: b.label,
@@ -282,6 +463,8 @@ function PredictorSection({ finding }: { finding: Finding }) {
     wakes: b.medianWakes,
     awake: formatMin(b.medianAwakeMin),
     eff: `${Math.round(b.medianEfficiency * 100)}%`,
+    longAwake: `${Math.round(b.longAwakePct)}%`,
+    maxGap: formatMin(b.medianMaxGapMin),
   }));
 
   const scatterData = finding.scatter.map((s) => ({ x: s.x, y: Math.round(s.y * 100) / 100, date: s.date }));
@@ -306,7 +489,7 @@ function PredictorSection({ finding }: { finding: Finding }) {
                   formatter={(value: any, name: any, props: any) => {
                     const d = props.payload;
                     return [
-                      `${value} (n=${d.n}) · sleep ${d.sleep} · ${d.wakes} wakes · awake ${d.awake} · eff ${d.eff}`,
+                      `${value} (n=${d.n}) · sleep ${d.sleep} · ${d.wakes} wakes · awake ${d.awake} · eff ${d.eff} · 45m+ block ${d.longAwake}`,
                       'Median score',
                     ];
                   }}
@@ -330,6 +513,8 @@ function PredictorSection({ finding }: { finding: Finding }) {
                   <th className="py-0.5 pr-2 font-medium">Sleep</th>
                   <th className="py-0.5 pr-2 font-medium">Wakes</th>
                   <th className="py-0.5 pr-2 font-medium">Awake</th>
+                  <th className="py-0.5 pr-2 font-medium">Longest</th>
+                  <th className="py-0.5 pr-2 font-medium">45m+</th>
                   <th className="py-0.5 font-medium">Eff.</th>
                 </tr>
               </thead>
@@ -342,6 +527,8 @@ function PredictorSection({ finding }: { finding: Finding }) {
                     <td className="py-0.5 pr-2 whitespace-nowrap">{b.sleep}</td>
                     <td className="py-0.5 pr-2">{b.wakes}</td>
                     <td className="py-0.5 pr-2 whitespace-nowrap">{b.awake}</td>
+                    <td className="py-0.5 pr-2 whitespace-nowrap">{b.maxGap}</td>
+                    <td className="py-0.5 pr-2">{b.longAwake}</td>
                     <td className="py-0.5">{b.eff}</td>
                   </tr>
                 ))}
@@ -367,6 +554,7 @@ function PredictorSection({ finding }: { finding: Finding }) {
                   />
                   <YAxis type="number" dataKey="y" tick={{ fontSize: 10 }} domain={[0, 'auto']} name="Score" />
                   <ZAxis range={[16, 17]} />
+                  {isSigned && <ReferenceLine x={0} stroke="#22c55e" strokeDasharray="4 4" />}
                   <Tooltip
                     contentStyle={{ borderRadius: '8px' }}
                     itemStyle={{ fontSize: '12px' }}

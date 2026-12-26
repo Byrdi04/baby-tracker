@@ -4,7 +4,32 @@
 
 import { classifyNightEvents } from './sleep-logic';
 
-export const SCORE_WEIGHTS = { awake: 0.5, extraWake: 0.25 };
+export const SCORE_WEIGHTS = { shortGap: 0.5, longGap: 1.5, extraWake: 0.25 };
+export const SHORT_GAP_MIN = 30;
+export const LONG_AWAKE_MIN = 45;
+export const HARD_CAP_AWAKE_MIN = 60;
+export const HARD_CAP_SCORE = 8.0;
+export const TARGET_TOLERANCE_MIN = 15;
+
+export function parseHHMM(value?: string | null): number | null {
+  if (!value) return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null;
+  return h + min / 60;
+}
+
+export function resolveTargetWakeTime(setting: string | undefined | null, dayStartHour: number): number {
+  return parseHHMM(setting) ?? dayStartHour;
+}
+
+export function gapPenaltyHours(gapMin: number): number {
+  const shortPart = Math.min(gapMin, SHORT_GAP_MIN);
+  const longPart = Math.max(0, gapMin - SHORT_GAP_MIN);
+  return (SCORE_WEIGHTS.shortGap * shortPart + SCORE_WEIGHTS.longGap * longPart) / 60;
+}
 
 export type NightSegment = { start: number; end: number };
 
@@ -19,6 +44,7 @@ export type NightRow = {
   awakeMin: number;
   wakes: number;
   longestMin: number;
+  maxGapMin: number;
   efficiency: number;
   score: number;
   weekday: number; // 0 = Monday
@@ -32,6 +58,7 @@ export type NightRow = {
   wakeWindowMin: number | null;
   daySleepMin: number | null;
   prevScore: number | null;
+  wakeDevMin: number | null;
   flags: string[];
 };
 
@@ -69,6 +96,13 @@ export function tzParts(ms: number, tz: string): TZParts {
     sec: get('second'),
     ms: ((ms % 1000) + 1000) % 1000,
   };
+}
+
+function signedMinutesDiff(actual: number, target: number): number {
+  let diff = (actual - target) * 60;
+  if (diff > 720) diff -= 1440;
+  if (diff < -720) diff += 1440;
+  return Math.round(diff * 10) / 10;
 }
 
 function pad(n: number) {
@@ -119,7 +153,8 @@ function mergeSegments(segments: NightSegment[], mergeGapMs: number): NightSegme
 export function buildNightRows(
   sleepEvents: any[],
   tz: string,
-  birthday?: string | null
+  birthday?: string | null,
+  targetWakeTime?: number | null
 ): NightRow[] {
   const completed = sleepEvents
     .filter((e) => e.endTime)
@@ -192,15 +227,20 @@ export function buildNightRows(
     const longestMin = trimmed.reduce((max, s) => Math.max(max, (s.end - s.start) / 60000), 0);
     const efficiency = timeInBedMin > 0 ? sleepMin / timeInBedMin : 0;
 
-    // Flag nights with an unusually long mid-night gap (possibly two separate sleeps).
-    let hasLongGap = false;
+    const gapMins: number[] = [];
     for (let i = 0; i < trimmed.length - 1; i++) {
-      if ((trimmed[i + 1].start - trimmed[i].end) / 60000 > 120) hasLongGap = true;
+      gapMins.push((trimmed[i + 1].start - trimmed[i].end) / 60000);
     }
-    if (hasLongGap) flags.push('long_gap');
+    const maxGapMin = gapMins.reduce((max, g) => Math.max(max, g), 0);
 
-    const score =
-      sleepMin / 60 - SCORE_WEIGHTS.awake * (awakeMin / 60) - SCORE_WEIGHTS.extraWake * Math.max(0, wakes - 1);
+    // Flag nights with an unusually long mid-night gap (possibly two separate sleeps).
+    if (maxGapMin > 120) flags.push('long_gap');
+    if (maxGapMin >= HARD_CAP_AWAKE_MIN) flags.push('very_long_awake');
+    else if (maxGapMin >= LONG_AWAKE_MIN) flags.push('long_awake');
+
+    const penalty = gapMins.reduce((sum, g) => sum + gapPenaltyHours(g), 0);
+    let score = sleepMin / 60 - penalty - SCORE_WEIGHTS.extraWake * Math.max(0, wakes - 1);
+    if (maxGapMin >= HARD_CAP_AWAKE_MIN) score = Math.min(score, HARD_CAP_SCORE);
 
     const bedtimeRaw = localHourDec(nightStart, tz);
     const bedtime = bedtimeRaw >= 12 ? bedtimeRaw - 18 : bedtimeRaw + 6;
@@ -268,6 +308,7 @@ export function buildNightRows(
       awakeMin,
       wakes,
       longestMin,
+      maxGapMin,
       efficiency,
       score,
       weekday,
@@ -281,6 +322,7 @@ export function buildNightRows(
       wakeWindowMin,
       daySleepMin,
       prevScore: null,
+      wakeDevMin: targetWakeTime != null ? signedMinutesDiff(wakeTime, targetWakeTime) : null,
       flags,
     });
   }
@@ -384,7 +426,7 @@ export type Predictor = {
   label: string;
   description: string;
   unit?: string;
-  mode: 'quartile' | 'discrete' | 'binary' | 'custom';
+  mode: 'quartile' | 'discrete' | 'binary' | 'signed' | 'custom';
   value: (row: NightRow) => number | null;
   formatValue?: (v: number) => string;
   formatBin?: (lo: number, hi: number) => string;
@@ -470,6 +512,19 @@ export const PREDICTORS: Predictor[] = [
     formatBin: (lo, hi) => `${clock(lo)}–${clock(hi)}`,
   },
   {
+    key: 'wakeDevMin',
+    label: 'Wake-up vs target',
+    description: 'How far the morning wake-up was from the target wake-up time (negative = early, positive = late).',
+    unit: 'minutes',
+    mode: 'signed',
+    value: (r) => r.wakeDevMin,
+    formatValue: (v) => {
+      const m = Math.round(Math.abs(v));
+      if (m < 1) return 'on target';
+      return `${m}m ${v < 0 ? 'early' : 'late'}`;
+    },
+  },
+  {
     key: 'timeInBedMin',
     label: 'Time in bed (capacity)',
     description: 'From night sleep onset to final morning wake. Does a longer window give more sleep or more awake time?',
@@ -509,6 +564,8 @@ export type BinStat = {
   medianWakes: number;
   medianAwakeMin: number;
   medianEfficiency: number;
+  medianMaxGapMin: number;
+  longAwakePct: number;
 };
 
 export type Finding = {
@@ -543,7 +600,30 @@ function computeBins(predictor: Predictor, rows: NightRow[]): BinStat[] {
     medianWakes: median(items.map((i) => i.row.wakes)),
     medianAwakeMin: median(items.map((i) => i.row.awakeMin)),
     medianEfficiency: median(items.map((i) => i.row.efficiency)),
+    medianMaxGapMin: median(items.map((i) => i.row.maxGapMin)),
+    longAwakePct: items.length
+      ? (items.filter((i) => i.row.maxGapMin >= LONG_AWAKE_MIN).length / items.length) * 100
+      : 0,
   });
+
+  if (predictor.mode === 'signed') {
+    const buckets: { label: string; test: (v: number) => boolean }[] = [
+      { label: '>1h early', test: (v) => v < -60 },
+      { label: '15–60m early', test: (v) => v >= -60 && v < -TARGET_TOLERANCE_MIN },
+      { label: '±15m (on target)', test: (v) => v >= -TARGET_TOLERANCE_MIN && v <= TARGET_TOLERANCE_MIN },
+      { label: '15–60m late', test: (v) => v > TARGET_TOLERANCE_MIN && v <= 60 },
+      { label: '>1h late', test: (v) => v > 60 },
+    ];
+    const edges = [-Infinity, -60, -TARGET_TOLERANCE_MIN, TARGET_TOLERANCE_MIN, 60, Infinity];
+    return buckets
+      .map((b, i) => {
+        const items = points.filter((p) => b.test(p.x));
+        return items.length
+          ? makeStat(edges[i] === -Infinity ? -Infinity : edges[i], edges[i + 1] === Infinity ? Infinity : edges[i + 1], b.label, items)
+          : null;
+      })
+      .filter((b): b is BinStat => b !== null);
+  }
 
   if (predictor.mode === 'binary') {
     const groups = new Map<number, { x: number; row: NightRow }[]>();
@@ -802,6 +882,12 @@ export type Summary = {
   medianLongestStretchMin: number;
   medianBedtime: number;
   medianWakeTime: number;
+  medianMaxGapMin: number;
+  longAwakeNights: number;
+  veryLongAwakeNights: number;
+  wakeOnTargetPct: number | null;
+  wakeEarlyPct: number | null;
+  wakeLatePct: number | null;
   best: NightRow[];
   worst: NightRow[];
 };
@@ -819,8 +905,87 @@ export function summarizeNights(rows: NightRow[]): Summary {
     medianLongestStretchMin: median(rows.map((r) => r.longestMin)),
     medianBedtime: median(rows.map((r) => r.bedtime)),
     medianWakeTime: median(rows.map((r) => r.wakeTime)),
+    medianMaxGapMin: median(rows.map((r) => r.maxGapMin)),
+    longAwakeNights: rows.filter((r) => r.maxGapMin >= LONG_AWAKE_MIN).length,
+    veryLongAwakeNights: rows.filter((r) => r.maxGapMin >= HARD_CAP_AWAKE_MIN).length,
+    ...wakeTargetStats(rows),
     best: byScore.slice(0, 5),
     worst: byScore.slice(-5).reverse(),
+  };
+}
+
+function wakeTargetStats(rows: NightRow[]) {
+  const devs = rows.map((r) => r.wakeDevMin).filter((v): v is number => v != null);
+  if (devs.length === 0) return { wakeOnTargetPct: null, wakeEarlyPct: null, wakeLatePct: null };
+  const on = devs.filter((d) => Math.abs(d) <= TARGET_TOLERANCE_MIN).length;
+  const early = devs.filter((d) => d < -TARGET_TOLERANCE_MIN).length;
+  const late = devs.filter((d) => d > TARGET_TOLERANCE_MIN).length;
+  return {
+    wakeOnTargetPct: Math.round((on / devs.length) * 100),
+    wakeEarlyPct: Math.round((early / devs.length) * 100),
+    wakeLatePct: Math.round((late / devs.length) * 100),
+  };
+}
+
+export type TargetBucket = {
+  label: string;
+  n: number;
+  onTargetPct: number;
+  earlyPct: number;
+  latePct: number;
+  medianWakeMin: number; // clock decimal
+};
+
+function targetBreakdownBy(rows: NightRow[], valueOf: (r: NightRow) => number | null, labels: string[]): TargetBucket[] {
+  const usable: { r: NightRow; v: number }[] = [];
+  for (const r of rows) {
+    if (r.wakeDevMin == null) continue;
+    const v = valueOf(r);
+    if (v != null && Number.isFinite(v)) usable.push({ r, v });
+  }
+  if (usable.length < 12) return [];
+  const sorted = [...usable].sort((a, b) => a.v - b.v);
+  const n = sorted.length;
+  const out: TargetBucket[] = [];
+  for (let b = 0; b < 4; b++) {
+    const start = Math.round((b * n) / 4);
+    const end = Math.round(((b + 1) * n) / 4);
+    const items = sorted.slice(start, end);
+    if (items.length === 0) continue;
+    const devs = items.map((i) => i.r.wakeDevMin as number);
+    const on = devs.filter((d) => Math.abs(d) <= TARGET_TOLERANCE_MIN).length;
+    const early = devs.filter((d) => d < -TARGET_TOLERANCE_MIN).length;
+    const late = devs.filter((d) => d > TARGET_TOLERANCE_MIN).length;
+    out.push({
+      label: labels[b],
+      n: items.length,
+      onTargetPct: Math.round((on / devs.length) * 100),
+      earlyPct: Math.round((early / devs.length) * 100),
+      latePct: Math.round((late / devs.length) * 100),
+      medianWakeMin: Math.round(median(items.map((i) => i.r.wakeTime)) * 100) / 100,
+    });
+  }
+  return out;
+}
+
+export function targetPlanning(rows: NightRow[]) {
+  const bedTimes = rows.map((r) => r.bedtime).filter((v) => Number.isFinite(v));
+  const tqs = [...bedTimes].sort((a, b) => a - b);
+  const bedEdges = [0, 0.25, 0.5, 0.75, 1].map((q) => quantile(tqs, q));
+  const bedLabels = [
+    `Earliest bed (${since18(bedEdges[0])}–${since18(bedEdges[1])})`,
+    `Earlier bed (${since18(bedEdges[1])}–${since18(bedEdges[2])})`,
+    `Later bed (${since18(bedEdges[2])}–${since18(bedEdges[3])})`,
+    `Latest bed (${since18(bedEdges[3])}–${since18(bedEdges[4])})`,
+  ];
+  const tibs = rows.map((r) => r.timeInBedMin).sort((a, b) => a - b);
+  const tibEdges = [0, 0.25, 0.5, 0.75, 1].map((q) => quantile(tibs, q));
+  const tibLabels = [0, 1, 2, 3].map(
+    (i) => `${hoursMin(tibEdges[i])}–${hoursMin(tibEdges[i + 1])} in bed`
+  );
+  return {
+    byBedtime: targetBreakdownBy(rows, (r) => r.bedtime, bedLabels),
+    byTimeInBed: targetBreakdownBy(rows, (r) => r.timeInBedMin, tibLabels),
   };
 }
 
@@ -864,6 +1029,7 @@ export function analyzeAll(rows: NightRow[]) {
     findings,
     monthly: monthlyTrend(rows),
     regression: regressionSanityCheck(rows),
+    target: targetPlanning(rows),
   };
 }
 
